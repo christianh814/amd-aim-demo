@@ -1,0 +1,23 @@
+# Gateway API CRDs (standard channel). AIM Engine 0.2.7's AIMService
+# controller watches Gateway and HTTPRoute, and crash-loops at startup if
+# these CRDs are missing, even with HTTP routing disabled. Only the CRDs are
+# needed; no gateway controller is installed.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gateway-api-crds
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/kubernetes-sigs/gateway-api
+    targetRevision: v1.7.0
+    path: config/crd/standard
+  destination:
+    name: in-cluster
+  syncPolicy:
+    automated:
+      prune: false # never auto-delete CRDs
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
