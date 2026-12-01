@@ -1,0 +1,15 @@
+# kind cluster with the laptop's AMD GPU passed into the node container.
+# kind nodes are containers, so /dev/kfd and /dev/dri must be mounted in
+# before the AMD device plugin (running inside the node) can find them.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: amd-gpu
+nodes:
+  - role: control-plane
+    extraMounts:
+      # Compute interface (Kernel Fusion Driver)
+      - hostPath: /dev/kfd
+        containerPath: /dev/kfd
+      # Per-GPU render nodes (renderD128 = the Radeon 890M)
+      - hostPath: /dev/dri
+        containerPath: /dev/dri

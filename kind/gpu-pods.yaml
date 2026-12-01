@@ -1,0 +1,38 @@
+# Three pods to show how the AMD device plugin hands out GPUs.
+# Each pod lists the GPU device files it can see, then sleeps.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gpu-pod
+spec:
+  containers:
+    - name: main
+      image: busybox:1.37
+      command: ["sh", "-c", "ls -l /dev/kfd /dev/dri 2>&1; sleep 3600"]
+      resources:
+        limits:
+          amd.com/gpu: 1   # asks the device plugin for one GPU
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-gpu-pod
+spec:
+  containers:
+    - name: main
+      image: busybox:1.37
+      command: ["sh", "-c", "ls -l /dev/kfd /dev/dri 2>&1; sleep 3600"]
+      # no amd.com/gpu request
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gpu-pod-2
+spec:
+  containers:
+    - name: main
+      image: busybox:1.37
+      command: ["sh", "-c", "ls -l /dev/kfd /dev/dri 2>&1; sleep 3600"]
+      resources:
+        limits:
+          amd.com/gpu: 1   # a second request for the node's only GPU
