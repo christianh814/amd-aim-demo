@@ -1,0 +1,10 @@
+# Platform team: make Qwen3-32B available cluster-wide from its AIM image.
+# AIM Engine runs a discovery Job that reads the image's profiles
+# (the same 72 you saw with `list-profiles`) and creates an
+# AIMClusterProfile for each one that this cluster's hardware supports.
+apiVersion: aim.eai.amd.com/v1alpha2
+kind: AIMClusterModel
+metadata:
+  name: qwen-qwen3-32b
+spec:
+  image: docker.io/amdenterpriseai/aim-qwen-qwen3-32b:0.13.0

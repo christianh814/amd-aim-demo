@@ -1,0 +1,23 @@
+# AIM Engine operator. Its CRDs come from 05-aim-engine-crds.yaml
+# (the chart's crd.enable value does not bundle them in 0.2.7).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aim-engine
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: registry-1.docker.io/amdenterpriseai
+    chart: aim-engine-chart
+    targetRevision: 0.2.7
+  destination:
+    name: in-cluster
+    namespace: aim-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

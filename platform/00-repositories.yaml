@@ -1,0 +1,27 @@
+# Helm OCI registries used by the platform Applications.
+# Argo CD needs OCI Helm registries declared with enableOCI: "true".
+apiVersion: v1
+kind: Secret
+metadata:
+  name: helm-oci-kserve
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  name: kserve
+  type: helm
+  url: ghcr.io/kserve/charts
+  enableOCI: "true"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: helm-oci-amdenterpriseai
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  name: amdenterpriseai
+  type: helm
+  url: registry-1.docker.io/amdenterpriseai
+  enableOCI: "true"

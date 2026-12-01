@@ -1,0 +1,23 @@
+# Node Feature Discovery: turns the AIM accelerator detector's feature
+# files into node labels like feature.node.kubernetes.io/aim-accelerator.MI300X=8
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: node-feature-discovery
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://kubernetes-sigs.github.io/node-feature-discovery/charts
+    chart: node-feature-discovery
+    targetRevision: 0.20.1
+  destination:
+    name: in-cluster
+    namespace: node-feature-discovery
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

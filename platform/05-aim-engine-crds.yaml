@@ -1,0 +1,24 @@
+# AIM Engine CRDs. AMD ships these in a separate chart that must be installed
+# before the operator: the operator chart creates an AIMClusterRuntimeConfig,
+# which can't exist until its CRD does.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aim-engine-crds
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: registry-1.docker.io/amdenterpriseai
+    chart: aim-engine-crds-chart
+    targetRevision: 0.2.7
+  destination:
+    name: in-cluster
+    namespace: aim-system
+  syncPolicy:
+    automated:
+      prune: false # never auto-delete CRDs (it would delete every AIM resource)
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

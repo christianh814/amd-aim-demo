@@ -1,0 +1,57 @@
+# KServe controller, with the values AIM Engine requires:
+# https://github.com/amd-enterprise-ai/aim-engine/blob/main/docs/docs/admin/kserve-configuration.md
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kserve
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: ghcr.io/kserve/charts
+    chart: kserve-resources
+    targetRevision: v0.20.0
+    helm:
+      valuesObject:
+        kserve:
+          controller:
+            # Standard mode (no Knative): AIM Engine scales with KEDA instead.
+            deploymentMode: Standard
+            gateway:
+              ingressGateway:
+                enableGatewayApi: false
+          # AIM Engine manages model caching itself.
+          localmodel:
+            enabled: false
+          # Clear KServe's default 1 CPU / 2Gi limits, or AIM pods get
+          # throttled or OOM-killed. AIM Engine sets resources per profile.
+          inferenceservice:
+            resources:
+              limits:
+                cpu: ""
+                memory: ""
+              requests:
+                cpu: ""
+                memory: ""
+  destination:
+    name: in-cluster
+    namespace: kserve-system
+  # cert-manager injects the CA into KServe's webhooks after sync;
+  # don't treat that as drift.
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[]?.clientConfig.caBundle
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true

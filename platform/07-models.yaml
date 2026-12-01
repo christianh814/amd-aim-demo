@@ -1,0 +1,21 @@
+# Models as GitOps: Argo CD syncs everything in models/ from this repo.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: models
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/christianh814/amd-aim-demo
+    targetRevision: main
+    path: models
+  destination:
+    name: in-cluster
+    namespace: ai-demo
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

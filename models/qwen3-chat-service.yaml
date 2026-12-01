@@ -1,0 +1,11 @@
+# App team: "give me a Qwen3-32B endpoint." AIM Engine picks the profile
+# (precision, GPU count, latency vs. throughput) and creates the KServe
+# InferenceService.
+apiVersion: aim.eai.amd.com/v1alpha2
+kind: AIMService
+metadata:
+  name: qwen3-chat
+  namespace: ai-demo
+spec:
+  model:
+    name: qwen-qwen3-32b
