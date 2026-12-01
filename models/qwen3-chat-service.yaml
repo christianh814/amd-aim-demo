@@ -6,6 +6,10 @@ kind: AIMService
 metadata:
   name: qwen3-chat
   namespace: ai-demo
+  annotations:
+    # AIM Engine 0.2.7 sends spec.model.name services to the older "template"
+    # pipeline unless this is set. Newer releases default to the profile pipeline.
+    aim.eai.amd.com/reconciler-pipeline: profile
 spec:
   model:
     name: qwen-qwen3-32b
