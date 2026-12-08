@@ -7,6 +7,8 @@ kind: Application
 metadata:
   name: gateway-api-crds
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
 spec:
   project: default
   source:

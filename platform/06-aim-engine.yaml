@@ -5,6 +5,8 @@ kind: Application
 metadata:
   name: aim-engine
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
 spec:
   project: default
   source:
