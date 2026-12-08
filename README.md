@@ -25,28 +25,18 @@ Clone:
 git clone https://github.com/christianh814/amd-aim-demo && cd amd-aim-demo
 ```
 
-Install Argo CD:
+Install Argo CD and the `platform` app-of-apps. Argo CD then syncs everything in `platform/`, including the models, in sync-wave order. The loop retries until the Application CRD is registered:
 
 ```bash
-kubectl create namespace argocd
-kubectl apply -n argocd --server-side -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/install.yaml
-kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
+until kubectl apply --server-side -k bootstrap/; do sleep 5; done
 ```
 
-Install the platform, in order:
+If you fork, change `repoURL` in `bootstrap/bootstrap-app.yaml`, `platform/00-argocd.yaml`, and `platform/07-models.yaml`.
+
+Wait for every Application to report `Synced` and `Healthy` (about 3 minutes on kind):
 
 ```bash
-kubectl apply -f platform/00-repositories.yaml
-for app in 01-cert-manager 02-kserve-crd 03-kserve 04-nfd 04a-gateway-api-crds 05-aim-engine-crds 06-aim-engine; do
-  res=$(kubectl apply -f platform/$app.yaml -o name)
-  kubectl -n argocd wait "$res" --for=jsonpath='{.status.health.status}'=Healthy --timeout=10m
-done
-```
-
-Deploy the models (synced from `models/` in this repo; change `repoURL` in `platform/07-models.yaml` if you fork):
-
-```bash
-kubectl apply -f platform/07-models.yaml
+kubectl -n argocd get applications -w
 ```
 
 Check:
