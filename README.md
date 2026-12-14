@@ -110,3 +110,4 @@ kubectl label node amd-gpu-control-plane feature.node.kubernetes.io/amd-gpu=true
 - AIM Engine 0.2.7 ships its CRDs in a separate chart, which must sync first.
 - AIM Engine 0.2.7 crash-loops without the Gateway API CRDs, even with routing disabled.
 - In AIM Engine 0.2.7, an `AIMService` that uses `spec.model.name` needs the `aim.eai.amd.com/reconciler-pipeline: profile` annotation.
+- On k3s, install with `--disable traefik`. The bundled Traefik installs its own Gateway API CRDs, which conflict with `platform/04a-gateway-api-crds.yaml`.
