@@ -1,90 +1,112 @@
 # amd-aim-demo
 
-Deploy AMD Inference Microservices (AIMs) on Kubernetes with Argo CD and the AIM Engine operator.
+Serve an LLM on an AMD Instinct MI300X with Kubernetes, Argo CD, and AMD Inference Microservices (AIMs).
+
+> **Status:** the full bootstrap is tested on kind. The MI300X steps are not tested yet.
 
 | Component | Version |
 |---|---|
 | Argo CD | v3.6.3 |
 | cert-manager | v1.21.3 |
 | KServe | v0.20.0 |
-| Node Feature Discovery | 0.20.1 |
 | Gateway API CRDs | v1.7.0 |
+| Node Feature Discovery | 0.20.1 |
+| AMD GPU Operator | v1.5.1 |
 | AIM Engine | 0.2.7 |
 
 ## Prerequisites
 
-- Kubernetes 1.32+
-- `kubectl`
-- GPU nodes advertising `amd.com/gpu` (install the [AMD GPU Operator](https://github.com/ROCm/gpu-operator)). For kind, see [KIND Steps](#kind-steps).
+- A Kubernetes cluster, v1.32 to v1.36, with an AMD Instinct MI300X node
+- The amdgpu driver installed on that node (the [AMD Developer Cloud](https://www.amd.com/en/developer/resources/cloud-access/amd-developer-cloud.html) AI/ML-ready image includes it)
+- `kubectl` with cluster-admin access, and `git`
 
 ## Deploy
 
-Clone:
+Clone and bootstrap. The first attempt fails while the Argo CD CRDs register, so the loop retries:
 
 ```bash
 git clone https://github.com/christianh814/amd-aim-demo && cd amd-aim-demo
-```
-
-Install Argo CD and the `platform` app-of-apps. Argo CD then syncs everything in `platform/`, including the models, in sync-wave order. The loop retries until the Application CRD is registered:
-
-```bash
 until kubectl apply --server-side -k bootstrap/; do sleep 5; done
 ```
 
-If you fork, change `repoURL` in `bootstrap/bootstrap-app.yaml`, `platform/00-argocd.yaml`, and `platform/07-models.yaml`.
-
-Wait for every Application to report `Synced` and `Healthy` (about 3 minutes on kind):
+Wait for every Application to be `Synced` and `Healthy`:
 
 ```bash
 kubectl -n argocd get applications -w
 ```
 
-Check:
+If you fork this repo, change every `repoURL` that points to it in `bootstrap/` and `platform/`.
+
+## Verify
+
+`Healthy` does not prove the GPU works. Check that the node advertises it:
 
 ```bash
-kubectl -n argocd get applications
-kubectl -n aim-system get pods
-kubectl get aimclustermodel
-kubectl -n ai-demo get aimservice
+kubectl get nodes -o custom-columns='NAME:.metadata.name,GPUS:.status.allocatable.amd\.com/gpu'
 ```
 
-## KIND Steps
+Check that AIM Engine recognized it and started the model:
 
-Requires an AMD GPU on the host (`/dev/kfd` and `/dev/dri`). Run these before [Deploy](#deploy).
+```bash
+kubectl get nodes --show-labels | tr ',' '\n' | grep aim-accelerator
+kubectl -n ai-demo get aimservice,pods
+```
 
-Create the cluster (passes the GPU into the node):
+The first start is slow. The GPU detector image and the model image are about 11 GB each, and the model weights download after that.
+
+## Send a request
+
+Find the model's Service, then forward a port to it:
+
+```bash
+kubectl -n ai-demo get svc
+kubectl -n ai-demo port-forward svc/<service-name> 8000:80
+```
+
+From a second shell:
+
+```bash
+curl -s http://localhost:8000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model": "Qwen/Qwen3-32B", "messages": [{"role": "user", "content": "What is ROCm?"}]}'
+```
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `bootstrap/` | Argo CD and the `platform` app-of-apps |
+| `platform/` | Argo CD Applications, ordered by sync wave |
+| `system/` | Components that need more than Helm values |
+| `models/` | The AIM model and service |
+
+## If you're running locally on kind
+
+You can test the install on a Linux host with an AMD GPU, but the model only runs on supported Instinct GPUs. On other GPUs, `AIMService` ends in `Failed` / `ProfileNotFound`.
+
+Create the cluster and load the model image, so kind doesn't download about 11 GB each time you recreate it:
 
 ```bash
 kind create cluster --config kind/kind-gpu.yaml
-```
-
-Install the AMD device plugin and node labeller (replaces the GPU Operator on kind):
-
-```bash
-kubectl apply -f https://raw.githubusercontent.com/ROCm/k8s-device-plugin/v1.31.0.12/k8s-ds-amdgpu-dp.yaml
-kubectl apply -f https://raw.githubusercontent.com/ROCm/k8s-device-plugin/v1.31.0.12/k8s-ds-amdgpu-labeller.yaml
-kubectl -n kube-system rollout status ds/amdgpu-device-plugin-daemonset --timeout=180s
-```
-
-Load the AIM image into the kind node (the model discovery Job runs it; avoids an ~11 GB pull inside kind):
-
-```bash
 docker pull amdenterpriseai/aim-qwen-qwen3-32b:0.13.0
 kind load docker-image amdenterpriseai/aim-qwen-qwen3-32b:0.13.0 --name amd-gpu
 ```
 
-Optional: test GPU scheduling.
+Bootstrap:
 
 ```bash
-kubectl apply -f kind/gpu-pods.yaml
-kubectl logs gpu-pod
-kubectl delete -f kind/gpu-pods.yaml
+until kubectl apply --server-side -k bootstrap/; do sleep 5; done
 ```
 
-On non-Instinct GPUs, `AIMService` ends in `Failed` / `ProfileNotFound`. That is expected: the AIM has no profile for that hardware.
+After the Applications are healthy, label the node so the GPU Operator and AIM Engine use it:
 
-## Notes (AIM Engine 0.2.7)
+```bash
+kubectl label node amd-gpu-control-plane feature.node.kubernetes.io/amd-gpu=true
+```
 
-- The CRDs ship in a separate chart (`05-aim-engine-crds`) and must sync before the operator.
-- The operator crash-loops without the Gateway API CRDs, even with routing disabled (`04a-gateway-api-crds`).
-- `AIMService` with `spec.model.name` needs the `aim.eai.amd.com/reconciler-pipeline: profile` annotation.
+## Notes
+
+- The Developer Cloud exposes the MI300X as a virtual GPU, which the GPU Operator labels `amd-vgpu`. The operator's default config and AIM Engine both look for `amd-gpu`, so `system/amd-gpu-operator/vgpu-node-label.yaml` adds it.
+- AIM Engine 0.2.7 ships its CRDs in a separate chart, which must sync first.
+- AIM Engine 0.2.7 crash-loops without the Gateway API CRDs, even with routing disabled.
+- In AIM Engine 0.2.7, an `AIMService` that uses `spec.model.name` needs the `aim.eai.amd.com/reconciler-pipeline: profile` annotation.
