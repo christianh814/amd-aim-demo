@@ -1,0 +1,22 @@
+# Assumes the amdgpu driver is already on the node, as it is in the AMD
+# Developer Cloud AI/ML-ready image.
+node-feature-discovery:
+  enabled: false # platform/04-nfd.yaml installs it
+kmm:
+  enabled: false # only needed to install GPU drivers
+  watch: false
+remediation:
+  enabled: false
+  installCRDs: false
+upgradeCRD: false # Argo CD manages the CRDs
+deviceConfig:
+  spec:
+    driver:
+      enable: false # use the driver already on the node
+    # The chart defaults these images to "latest"
+    commonConfig:
+      utilsContainer:
+        image: docker.io/rocm/gpu-operator-utils:v1.5.1
+    devicePlugin:
+      devicePluginImage: docker.io/rocm/k8s-device-plugin:1.31.0.12
+      nodeLabellerImage: docker.io/rocm/k8s-device-plugin:labeller-1.31.0.12

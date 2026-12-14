@@ -22,5 +22,6 @@ spec:
       prune: false # never auto-delete CRDs (it would delete every AIM resource)
       selfHeal: true
     syncOptions:
+      - SkipDryRunOnMissingResource=true
       - CreateNamespace=true
       - ServerSideApply=true

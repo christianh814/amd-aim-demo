@@ -22,4 +22,5 @@ spec:
       prune: false # never auto-delete CRDs
       selfHeal: true
     syncOptions:
+      - SkipDryRunOnMissingResource=true
       - ServerSideApply=true

@@ -21,5 +21,6 @@ spec:
       prune: true
       selfHeal: true
     syncOptions:
+      - SkipDryRunOnMissingResource=true
       - CreateNamespace=true
       - ServerSideApply=true # KServe CRDs are too large for client-side apply

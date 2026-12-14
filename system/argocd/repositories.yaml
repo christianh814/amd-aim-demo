@@ -6,7 +6,7 @@ metadata:
   name: helm-oci-kserve
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-wave: "99"
   labels:
     argocd.argoproj.io/secret-type: repository
 stringData:
@@ -21,7 +21,7 @@ metadata:
   name: helm-oci-amdenterpriseai
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-wave: "99"
   labels:
     argocd.argoproj.io/secret-type: repository
 stringData:
