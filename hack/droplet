@@ -91,8 +91,20 @@ cmd_up() {
     [ -n "$key_id" ] || die "SSH key '$SSH_KEY_NAME' not found in DigitalOcean"
     region=$(pick_region)
     log "Creating $SIZE in $region from $IMAGE (billing starts now)"
-    doctl compute droplet create "$NAME" --size "$SIZE" --image "$IMAGE" --region "$region" \
-      --ssh-keys "$key_id" --tag-name "$NAME" --wait >/dev/null
+    local err
+    if ! err=$(doctl compute droplet create "$NAME" --size "$SIZE" --image "$IMAGE" --region "$region" \
+        --ssh-keys "$key_id" --tag-name "$NAME" --wait 2>&1 >/dev/null); then
+      # The size list can advertise capacity that isn't there. DigitalOcean then either rejects
+      # the create (422) or accepts it and deletes the droplet seconds later (404 while waiting).
+      if [ -n "$(droplet_id)" ]; then
+        die "create failed but droplet $(droplet_id) exists (and is billing). Rerun 'hack/droplet up' or 'hack/droplet destroy'. doctl said: $err"
+      fi
+      case "$err" in
+        *"not available in this region"*|*" 404 "*|*"could not be found"*)
+          die "no capacity: DigitalOcean listed $SIZE in $region but rejected or removed the droplet. Nothing was created. Try again later." ;;
+        *) die "droplet create failed: $err" ;;
+      esac
+    fi
     id=$(droplet_id)
   fi
   ensure_firewall
