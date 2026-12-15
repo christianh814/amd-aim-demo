@@ -1,0 +1,222 @@
+#!/usr/bin/env bash
+# Spin up or tear down an AMD Developer Cloud GPU droplet with k3s.
+#
+#   hack/droplet up [--profile mi300x|mi325x]   create the droplet, install k3s and kubectl
+#   hack/droplet status                         show the droplet and whether k3s is ready
+#   hack/droplet ssh                            open a shell on the droplet
+#   hack/droplet destroy [--force]              delete every billable resource in the account
+#
+# Uses your current doctl context. Safe to rerun: existing pieces are reused.
+set -euo pipefail
+
+NAME="amd-aim-demo"                 # droplet name, tag, and firewall name
+SSH_KEY_NAME="amd-aim-demo"         # SSH key as uploaded to DigitalOcean
+K3S_VERSION="v1.36.7+k3s1"
+GPU_IMAGE="amddeveloperclou-rocm100" # matches the ROCm 10.0 in the AIM image
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
+
+log() { printf '\033[1;34m==>\033[0m %s\n' "$*" >&2; }
+die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+
+usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+need() { for c in "$@"; do command -v "$c" >/dev/null || die "missing command: $c"; done; }
+
+# profile -> droplet size and image. "cpu-test" is a $6/month droplet for testing this script.
+set_profile() {
+  case "$1" in
+    mi300x)   SIZE="gpu-mi300x1-192gb"; IMAGE="$GPU_IMAGE" ;;
+    mi325x)   SIZE="gpu-mi325x1-256gb"; IMAGE="$GPU_IMAGE" ;;
+    cpu-test) SIZE="s-1vcpu-1gb";       IMAGE="ubuntu-24-04-x64" ;;
+    *) die "unknown profile '$1' (use mi300x or mi325x)" ;;
+  esac
+}
+
+droplet_json() { doctl compute droplet list --tag-name "$NAME" -o json; }
+droplet_ip() { droplet_json | jq -r '.[0].networks.v4[]? | select(.type=="public") | .ip_address' | head -1; }
+droplet_id() { droplet_json | jq -r '.[0].id // empty'; }
+remote() { ssh "${SSH_OPTS[@]}" "root@$1" "${@:2}"; }
+
+# First region where the size has capacity and the image is available.
+pick_region() {
+  local size_regions image_regions
+  size_regions=$(doctl compute size list -o json | jq -r --arg s "$SIZE" '.[] | select(.slug==$s) | (.regions // [])[]')
+  [ -n "$size_regions" ] || die "no capacity for $SIZE right now. Try again later, or use another --profile."
+  image_regions=$(doctl compute image get "$IMAGE" -o json | jq -r '.[0].regions[]')
+  for r in $size_regions; do
+    grep -qx "$r" <<<"$image_regions" && { echo "$r"; return; }
+  done
+  die "$SIZE has capacity in [$size_regions], but image $IMAGE isn't offered there"
+}
+
+# Cloud firewall: SSH and the Kubernetes API, from this machine's public IP only.
+ensure_firewall() {
+  local my_ip fw_id rules
+  my_ip=$(curl -fsS https://api.ipify.org) || die "couldn't look up your public IP"
+  rules="protocol:tcp,ports:22,address:$my_ip/32 protocol:tcp,ports:6443,address:$my_ip/32"
+  fw_id=$(doctl compute firewall list -o json | jq -r --arg n "$NAME" '.[] | select(.name==$n) | .id' | head -1)
+  if [ -z "$fw_id" ]; then
+    log "Creating firewall $NAME (SSH and 6443 from $my_ip only)"
+    doctl compute firewall create --name "$NAME" --tag-names "$NAME" \
+      --inbound-rules "$rules" \
+      --outbound-rules "protocol:tcp,ports:all,address:0.0.0.0/0,address:::/0 protocol:udp,ports:all,address:0.0.0.0/0,address:::/0 protocol:icmp,address:0.0.0.0/0,address:::/0" >/dev/null
+  else
+    log "Updating firewall $NAME for $my_ip"
+    doctl compute firewall update "$fw_id" --name "$NAME" --tag-names "$NAME" \
+      --inbound-rules "$rules" \
+      --outbound-rules "protocol:tcp,ports:all,address:0.0.0.0/0,address:::/0 protocol:udp,ports:all,address:0.0.0.0/0,address:::/0 protocol:icmp,address:0.0.0.0/0,address:::/0" >/dev/null
+  fi
+}
+
+cmd_up() {
+  local profile="mi300x"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --profile) profile="${2:?--profile needs a value}"; shift 2 ;;
+      -h|--help) usage ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  set_profile "$profile"
+
+  local id ip existing_size key_id region
+  id=$(droplet_id)
+  if [ -n "$id" ]; then
+    existing_size=$(droplet_json | jq -r '.[0].size_slug')
+    [ "$existing_size" = "$SIZE" ] || die "droplet $id already exists with size $existing_size. Run 'hack/droplet destroy' first."
+    log "Reusing droplet $id ($SIZE)"
+  else
+    key_id=$(doctl compute ssh-key list -o json | jq -r --arg n "$SSH_KEY_NAME" '.[] | select(.name==$n) | .id')
+    [ -n "$key_id" ] || die "SSH key '$SSH_KEY_NAME' not found in DigitalOcean"
+    region=$(pick_region)
+    log "Creating $SIZE in $region from $IMAGE (billing starts now)"
+    doctl compute droplet create "$NAME" --size "$SIZE" --image "$IMAGE" --region "$region" \
+      --ssh-keys "$key_id" --tag-name "$NAME" --wait >/dev/null
+    id=$(droplet_id)
+  fi
+  ensure_firewall
+  ip=$(droplet_ip)
+  [ -n "$ip" ] || die "droplet $id has no public IP yet"
+
+  log "Waiting for SSH on $ip"
+  for _ in $(seq 1 60); do remote "$ip" true 2>/dev/null && break; sleep 5; done
+  remote "$ip" true || die "SSH to $ip never came up"
+  remote "$ip" cloud-init status --wait >/dev/null 2>&1 || true
+
+  log "Installing k3s $K3S_VERSION and kubectl"
+  remote "$ip" K3S_VERSION="$K3S_VERSION" IP="$ip" bash -s <<'REMOTE'
+set -euo pipefail
+if ! systemctl is-active --quiet k3s; then
+  curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$K3S_VERSION" \
+    sh -s - --disable traefik --tls-san "$IP" --write-kubeconfig-mode 0600
+fi
+# A real kubectl binary rather than the k3s symlink, matching the server's minor version.
+if [ -L /usr/local/bin/kubectl ] || ! command -v kubectl >/dev/null; then
+  minor=$(echo "$K3S_VERSION" | sed -E 's/^v([0-9]+\.[0-9]+).*/\1/')
+  ver=$(curl -fsSL "https://dl.k8s.io/release/stable-${minor}.txt")
+  curl -fsSLo /tmp/kubectl "https://dl.k8s.io/release/${ver}/bin/linux/amd64/kubectl"
+  install -m 0755 /tmp/kubectl /usr/local/bin/kubectl && rm -f /tmp/kubectl
+fi
+mkdir -p /root/.kube && cp /etc/rancher/k3s/k3s.yaml /root/.kube/config && chmod 600 /root/.kube/config
+for i in $(seq 1 60); do kubectl get nodes 2>/dev/null | grep -q ' Ready' && break; sleep 5; done
+kubectl get nodes
+REMOTE
+
+  local kc="$REPO_ROOT/${id}-kubeconfig.yaml"
+  remote "$ip" cat /etc/rancher/k3s/k3s.yaml | sed "s#https://127.0.0.1:6443#https://$ip:6443#" > "$kc"
+  chmod 600 "$kc"
+  log "Ready: droplet $id at $ip"
+  log "Kubeconfig: $kc"
+  log "  export KUBECONFIG=$kc"
+}
+
+cmd_status() {
+  local ip
+  droplet_json | jq -r '(. // [])[] | "\(.id)  \(.name)  \(.size_slug)  \(.region.slug)  \(.status)  \(.networks.v4[]? | select(.type=="public") | .ip_address)"'
+  ip=$(droplet_ip)
+  [ -n "$ip" ] || { log "no $NAME droplet"; return 0; }
+  remote "$ip" kubectl get nodes 2>/dev/null || log "k3s not reachable yet"
+}
+
+cmd_ssh() {
+  local ip; ip=$(droplet_ip)
+  [ -n "$ip" ] || die "no $NAME droplet"
+  exec ssh "${SSH_OPTS[@]}" "root@$ip" "$@"
+}
+
+# Everything that can cost money: droplets, volumes, snapshots, reserved IPs, load balancers,
+# Kubernetes clusters, databases, apps, custom images, and the registry. SSH keys stay.
+inventory() {
+  {
+    doctl compute droplet list -o json            | jq -r '(. // [])[] | "droplet \(.id) \(.name)"'
+    doctl compute volume list -o json             | jq -r '(. // [])[] | "volume \(.id) \(.name)"'
+    doctl compute snapshot list -o json           | jq -r '(. // [])[] | "snapshot \(.id) \(.name)"'
+    doctl compute reserved-ip list -o json        | jq -r '(. // [])[] | "reserved-ip \(.ip) -"'
+    doctl compute load-balancer list -o json      | jq -r '(. // [])[] | "load-balancer \(.id) \(.name)"'
+    doctl kubernetes cluster list -o json         | jq -r '(. // [])[] | "kubernetes \(.id) \(.name)"'
+    doctl databases list -o json                  | jq -r '(. // [])[] | "database \(.id) \(.name)"'
+    doctl apps list -o json                       | jq -r '(. // [])[] | "app \(.id) \(.spec.name)"'
+    doctl compute image list-user -o json         | jq -r '(. // [])[] | "image \(.id) \(.name)"'
+    doctl registry get -o json 2>/dev/null        | jq -r 'if type=="array" then .[] else . end | select(.name) | "registry \(.name) -"'
+    doctl compute firewall list -o json           | jq -r '(. // [])[] | "firewall \(.id) \(.name)"'
+  } 2>/dev/null
+}
+
+cmd_destroy() {
+  local force=false
+  [ "${1:-}" = "--force" ] && force=true
+  local items team
+  team=$(doctl account get -o json | jq -r '.team.name // "personal account"')
+  items=$(inventory)
+  if [ -z "$items" ]; then
+    log "Nothing to destroy in '$team'"
+  else
+    log "This deletes every billable resource in '$team':"
+    sed 's/^/    /' <<<"$items" >&2
+    if ! $force; then
+      read -r -p "Type 'destroy' to continue: " answer
+      [ "$answer" = "destroy" ] || die "aborted"
+    fi
+    while read -r kind id _; do
+      log "Deleting $kind $id"
+      case "$kind" in
+        droplet)       doctl compute droplet delete "$id" --force && rm -f "$REPO_ROOT/${id}-kubeconfig.yaml" ;;
+        volume)        doctl compute volume delete "$id" --force ;;
+        snapshot)      doctl compute snapshot delete "$id" --force ;;
+        reserved-ip)   doctl compute reserved-ip delete "$id" --force ;;
+        load-balancer) doctl compute load-balancer delete "$id" --force ;;
+        kubernetes)    doctl kubernetes cluster delete "$id" --force --dangerous ;;
+        database)      doctl databases delete "$id" --force ;;
+        app)           doctl apps delete "$id" --force ;;
+        image)         doctl compute image delete "$id" --force ;;
+        registry)      doctl registry delete --force ;;
+        firewall)      doctl compute firewall delete "$id" --force ;;
+      esac || log "  (failed, see the check below)"
+    done <<<"$items"
+  fi
+
+  log "Checking that nothing billable is left"
+  doctl compute droplet list --format ID,Name,Status
+  doctl compute volume list --format ID,Name
+  doctl compute snapshot list --format ID,Name
+  doctl compute reserved-ip list --format IP,DropletID
+  doctl compute firewall list --format ID,Name
+  local left; left=$(inventory)
+  if [ -n "$left" ]; then
+    log "Still present (deletes can take a minute; rerun to check):"
+    sed 's/^/    /' <<<"$left" >&2
+    exit 1
+  fi
+  log "All clear: no billable resources left in '$team'"
+}
+
+need doctl jq ssh curl
+case "${1:-}" in
+  up)      shift; cmd_up "$@" ;;
+  status)  shift; cmd_status ;;
+  ssh)     shift; cmd_ssh "$@" ;;
+  destroy) shift; cmd_destroy "$@" ;;
+  -h|--help|"") usage ;;
+  *) die "unknown command: $1" ;;
+esac

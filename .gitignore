@@ -1,2 +1,4 @@
 # Helm charts downloaded by kustomize --enable-helm
 charts/
+# Kubeconfigs written by hack/droplet
+*-kubeconfig.yaml
