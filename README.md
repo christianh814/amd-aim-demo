@@ -53,7 +53,7 @@ kubectl get nodes --show-labels | tr ',' '\n' | grep aim-accelerator
 kubectl -n ai-demo get aimservice,pods
 ```
 
-The first start is slow. The GPU detector image is about 11 GB and the model image about 9 GB. The model weights download after that, and AIM reports about 180 GB for them.
+The first start is slow. The GPU detector image is about 11 GB and the model image about 9 GB. The model weights, about 61 GiB, download into a PVC after that.
 
 ## Send a request
 
