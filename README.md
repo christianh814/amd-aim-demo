@@ -1,8 +1,8 @@
 # amd-aim-demo
 
-Serve an LLM on an AMD Instinct MI300X with Kubernetes, Argo CD, and AMD Inference Microservices (AIMs).
+Serve gpt-oss-120b on an AMD Instinct MI300X or MI325X with Kubernetes, Argo CD, and AMD Inference Microservices (AIMs).
 
-> **Status:** the full bootstrap is tested on kind. The MI300X steps are not tested yet.
+> **Status:** the full bootstrap is tested on kind. The GPU steps are not tested yet.
 
 | Component | Version |
 |---|---|
@@ -13,11 +13,12 @@ Serve an LLM on an AMD Instinct MI300X with Kubernetes, Argo CD, and AMD Inferen
 | Node Feature Discovery | 0.20.1 |
 | AMD GPU Operator | v1.5.1 |
 | AIM Engine | 0.2.7 |
+| gpt-oss-120b AIM | 2026.26.0 |
 
 ## Prerequisites
 
-- A Kubernetes cluster, v1.32 to v1.36, with an AMD Instinct MI300X node
-- The amdgpu driver installed on that node (the [AMD Developer Cloud](https://www.amd.com/en/developer/resources/cloud-access/amd-developer-cloud.html) AI/ML-ready image includes it)
+- A Kubernetes cluster, v1.32 to v1.36, with one AMD Instinct MI300X or MI325X node
+- An amdgpu driver on that node that supports ROCm 10.0, which the model image uses (the [AMD Developer Cloud](https://www.amd.com/en/developer/resources/cloud-access/amd-developer-cloud.html) "ROCm 10.0" image, `amddeveloperclou-rocm100`, includes it)
 - `kubectl` with cluster-admin access, and `git`
 
 ## Deploy
@@ -52,23 +53,22 @@ kubectl get nodes --show-labels | tr ',' '\n' | grep aim-accelerator
 kubectl -n ai-demo get aimservice,pods
 ```
 
-The first start is slow. The GPU detector image and the model image are about 11 GB each, and the model weights download after that.
+The first start is slow. The GPU detector image is about 11 GB and the model image about 9 GB. The model weights download after that, and AIM reports about 180 GB for them.
 
 ## Send a request
 
-Find the model's Service, then forward a port to it:
+The model listens on NodePort `30800` (`models/gpt-oss-chat-nodeport.yaml`). The node has a public IP, so don't open that port to the internet. Tunnel to it over SSH from your laptop instead:
 
 ```bash
-kubectl -n ai-demo get svc
-kubectl -n ai-demo port-forward svc/<service-name> 8000:80
+ssh -N -L 8000:localhost:30800 root@<node-ip>
 ```
 
-From a second shell:
+From a second shell on your laptop:
 
 ```bash
 curl -s http://localhost:8000/v1/chat/completions \
   -H 'Content-Type: application/json' \
-  -d '{"model": "Qwen/Qwen3-32B", "messages": [{"role": "user", "content": "What is ROCm?"}]}'
+  -d '{"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": "What is ROCm?"}]}'
 ```
 
 ## Layout
@@ -78,18 +78,18 @@ curl -s http://localhost:8000/v1/chat/completions \
 | `bootstrap/` | Argo CD and the `platform` app-of-apps |
 | `platform/` | Argo CD Applications, ordered by sync wave |
 | `system/` | Components that need more than Helm values |
-| `models/` | The AIM model and service |
+| `models/` | The AIM model, the AIM service, and a NodePort to reach it |
 
 ## If you're running locally on kind
 
 You can test the install on a Linux host with an AMD GPU, but the model only runs on supported Instinct GPUs. On other GPUs, `AIMService` ends in `Failed` / `ProfileNotFound`.
 
-Create the cluster and load the model image, so kind doesn't download about 11 GB each time you recreate it:
+Create the cluster and load the model image, so kind doesn't download about 9 GB each time you recreate it:
 
 ```bash
 kind create cluster --config kind/kind-gpu.yaml
-docker pull amdenterpriseai/aim-qwen-qwen3-32b:0.13.0
-kind load docker-image amdenterpriseai/aim-qwen-qwen3-32b:0.13.0 --name amd-gpu
+docker pull amdenterpriseai/aim-openai-gpt-oss-120b:2026.26.0
+kind load docker-image amdenterpriseai/aim-openai-gpt-oss-120b:2026.26.0 --name amd-gpu
 ```
 
 Bootstrap:
@@ -106,8 +106,10 @@ kubectl label node amd-gpu-control-plane feature.node.kubernetes.io/amd-gpu=true
 
 ## Notes
 
-- The Developer Cloud exposes the MI300X as a virtual GPU, which the GPU Operator labels `amd-vgpu`. The operator's default config and AIM Engine both look for `amd-gpu`, so `system/amd-gpu-operator/vgpu-node-label.yaml` adds it.
+- The Developer Cloud exposes the GPU as a virtual function (VF), which the GPU Operator labels `amd-vgpu`. The operator's default config and AIM Engine both look for `amd-gpu`, so `system/amd-gpu-operator/vgpu-node-label.yaml` adds it.
+- The AIM image tag matters. `2026.26.0` has optimized single-GPU profiles for both the MI300X and MI325X, so AIM Engine picks one by itself. Older tags have only unoptimized, manual-only profiles for the MI325X. Check with `docker run --rm <image> list-profiles`.
 - AIM Engine 0.2.7 ships its CRDs in a separate chart, which must sync first.
 - AIM Engine 0.2.7 crash-loops without the Gateway API CRDs, even with routing disabled.
 - In AIM Engine 0.2.7, an `AIMService` that uses `spec.model.name` needs the `aim.eai.amd.com/reconciler-pipeline: profile` annotation.
+- AIM Engine names the KServe InferenceService `<aimservice>-<hash>`, and KServe only creates a ClusterIP Service. `models/gpt-oss-chat-nodeport.yaml` adds a fixed name and port by selecting the predictor pods on the `aim.eai.amd.com/service` label.
 - On k3s, install with `--disable traefik`. The bundled Traefik installs its own Gateway API CRDs, which conflict with `platform/04a-gateway-api-crds.yaml`.

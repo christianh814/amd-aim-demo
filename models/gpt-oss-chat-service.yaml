@@ -1,10 +1,10 @@
-# App team: "give me a Qwen3-32B endpoint." AIM Engine picks the profile
+# App team: "give me a gpt-oss-120b endpoint." AIM Engine picks the profile
 # (precision, GPU count, latency vs. throughput) and creates the KServe
 # InferenceService.
 apiVersion: aim.eai.amd.com/v1alpha2
 kind: AIMService
 metadata:
-  name: qwen3-chat
+  name: gpt-oss-chat
   namespace: ai-demo
   annotations:
     # AIM Engine 0.2.7 sends spec.model.name services to the older "template"
@@ -12,4 +12,4 @@ metadata:
     aim.eai.amd.com/reconciler-pipeline: profile
 spec:
   model:
-    name: qwen-qwen3-32b
+    name: openai-gpt-oss-120b

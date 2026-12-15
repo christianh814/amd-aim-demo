@@ -1,0 +1,11 @@
+# Platform team: make gpt-oss-120b available cluster-wide from its AIM image.
+# AIM Engine runs a discovery Job that reads the image's profiles (the 66 that
+# `list-profiles` shows) and creates an AIMClusterProfile for each one that
+# this cluster's hardware supports. This tag has optimized single-GPU profiles
+# for both MI300X and MI325X; older tags don't.
+apiVersion: aim.eai.amd.com/v1alpha2
+kind: AIMClusterModel
+metadata:
+  name: openai-gpt-oss-120b
+spec:
+  image: docker.io/amdenterpriseai/aim-openai-gpt-oss-120b:2026.26.0

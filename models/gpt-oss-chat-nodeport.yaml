@@ -1,0 +1,20 @@
+# A fixed name and port for the model. AIM Engine names the KServe
+# InferenceService <aimservice>-<hash>, and KServe's Service is ClusterIP only,
+# so we add our own. The selector uses the label AIM Engine puts on the
+# InferenceService, which KServe copies onto the predictor pods.
+# The node has a public IP, so reach this through an SSH tunnel (see README).
+apiVersion: v1
+kind: Service
+metadata:
+  name: gpt-oss-chat
+  namespace: ai-demo
+spec:
+  type: NodePort
+  selector:
+    aim.eai.amd.com/service: gpt-oss-chat
+    component: predictor
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000 # AIM's default HTTP port
+      nodePort: 30800
