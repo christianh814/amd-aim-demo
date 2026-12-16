@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Spin up or tear down an AMD Developer Cloud GPU droplet with k3s.
 #
-#   hack/droplet up [--profile mi300x|mi325x]   create the droplet, install k3s and kubectl
+#   hack/droplet up [--profile mi300x|mi325x] [--region slug]
+#                                               create the droplet, install k3s and kubectl
 #   hack/droplet status                         show the droplet and whether k3s is ready
 #   hack/droplet ssh                            open a shell on the droplet
 #   hack/droplet destroy [--force]              delete every billable resource in the account
@@ -20,7 +21,7 @@ SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLeve
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
-usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 need() { for c in "$@"; do command -v "$c" >/dev/null || die "missing command: $c"; done; }
 
@@ -42,6 +43,8 @@ remote() { ssh "${SSH_OPTS[@]}" "root@$1" "${@:2}"; }
 # provisioning, SSH answers every command with "Please wait while we get your droplet
 # ready..." and exit code 0, without running it, then the droplet reboots into its image.
 remote_ok() { [ "$(remote "$1" echo droplet-ssh-ok 2>/dev/null)" = "droplet-ssh-ok" ]; }
+# Wait up to 10 minutes for the droplet's OS to answer.
+wait_os() { for _ in $(seq 1 120); do remote_ok "$1" && return 0; sleep 5; done; return 1; }
 
 # First region where the size has capacity and the image is available.
 pick_region() {
@@ -49,6 +52,11 @@ pick_region() {
   size_regions=$(doctl compute size list -o json | jq -r --arg s "$SIZE" '.[] | select(.slug==$s) | (.regions // [])[]')
   [ -n "$size_regions" ] || die "no capacity for $SIZE right now. Try again later, or use another --profile."
   image_regions=$(doctl compute image get "$IMAGE" -o json | jq -r '.[0].regions[]')
+  if [ -n "${REGION:-}" ]; then
+    grep -qx "$REGION" <<<"$size_regions" || die "$SIZE has no capacity in $REGION right now (it has: $(echo $size_regions))"
+    grep -qx "$REGION" <<<"$image_regions" || die "image $IMAGE isn't offered in $REGION"
+    echo "$REGION"; return
+  fi
   for r in $size_regions; do
     grep -qx "$r" <<<"$image_regions" && { echo "$r"; return; }
   done
@@ -79,6 +87,7 @@ cmd_up() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --profile) profile="${2:?--profile needs a value}"; shift 2 ;;
+      --region)  REGION="${2:?--region needs a value}"; shift 2 ;;
       -h|--help) usage ;;
       *) die "unknown option: $1" ;;
     esac
@@ -117,9 +126,11 @@ cmd_up() {
   [ -n "$ip" ] || die "droplet $id has no public IP yet"
 
   log "Waiting for SSH on $ip (GPU droplets provision, then reboot into the image)"
-  for _ in $(seq 1 120); do remote_ok "$ip" && break; sleep 5; done
-  remote_ok "$ip" || die "SSH to $ip never reached the droplet's OS. Rerun 'hack/droplet up' or 'hack/droplet destroy'."
+  wait_os "$ip" || die "SSH to $ip never reached the droplet's OS. Rerun 'hack/droplet up' or 'hack/droplet destroy'."
   remote "$ip" cloud-init status --wait >/dev/null 2>&1 || true
+  # GPU images can reboot again shortly after first boot. Make sure the OS is (still) up.
+  sleep 30
+  wait_os "$ip" || die "$ip stopped answering after first boot. Rerun 'hack/droplet up' or 'hack/droplet destroy'."
 
   log "Installing k3s $K3S_VERSION and kubectl"
   remote "$ip" K3S_VERSION="$K3S_VERSION" IP="$ip" bash -s <<'REMOTE'
