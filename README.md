@@ -2,7 +2,7 @@
 
 Serve gpt-oss-120b on an AMD Instinct MI300X or MI325X with Kubernetes, Argo CD, and AMD Inference Microservices (AIMs).
 
-> **Status:** the full bootstrap is tested on kind. The GPU steps are not tested yet.
+> **Status:** tested end to end on one MI325X (AMD Developer Cloud, k3s v1.36.7+k3s1) on 2026-12-16. Not yet run on an MI300X.
 
 | Component | Version |
 |---|---|
@@ -14,12 +14,14 @@ Serve gpt-oss-120b on an AMD Instinct MI300X or MI325X with Kubernetes, Argo CD,
 | AMD GPU Operator | v1.5.1 |
 | AIM Engine | 0.2.7 |
 | gpt-oss-120b AIM | 2026.26.0 |
+| local-path-provisioner (RWX storage) | v0.0.39 |
 
 ## Prerequisites
 
 - A Kubernetes cluster, v1.32 to v1.36, with one AMD Instinct MI300X or MI325X node
 - An amdgpu driver on that node that supports ROCm 10.0, which the model image uses (the [AMD Developer Cloud](https://www.amd.com/en/developer/resources/cloud-access/amd-developer-cloud.html) "ROCm 10.0" image, `amddeveloperclou-rocm100`, includes it)
 - `kubectl` with cluster-admin access, and `git`
+- `ReadWriteMany` storage for AIM Engine's model cache. On a single node, `platform/05b-local-path-rwx.yaml` provides it. On more than one node, use real RWX storage (Longhorn, CephFS, NFS), and set its StorageClass in `platform/06-aim-engine.yaml`.
 
 ## Deploy
 
@@ -68,8 +70,10 @@ From a second shell on your laptop:
 ```bash
 curl -s http://localhost:8000/v1/chat/completions \
   -H 'Content-Type: application/json' \
-  -d '{"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": "What is ROCm?"}]}'
+  -d '{"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": "What is ROCm? Answer in two sentences."}]}'
 ```
+
+gpt-oss is a reasoning model, so the reply has a `reasoning` field next to `content`. Ask for a short answer, or it writes an essay.
 
 ## Layout
 
@@ -108,6 +112,7 @@ kubectl label node amd-gpu-control-plane feature.node.kubernetes.io/amd-gpu=true
 
 - The Developer Cloud exposes the GPU as a virtual function (VF), which the GPU Operator labels `amd-vgpu`. The operator's default config and AIM Engine both look for `amd-gpu`, so `system/amd-gpu-operator/vgpu-node-label.yaml` adds it.
 - The AIM image tag matters. `2026.26.0` has optimized single-GPU profiles for both the MI300X and MI325X, so AIM Engine picks one by itself. Older tags have only unoptimized, manual-only profiles for the MI325X. Check with `docker run --rm <image> list-profiles`.
+- AIM Engine always creates its model cache PVC as `ReadWriteMany`. k3s's built-in `local-path` StorageClass only supports `ReadWriteOnce`, so the PVC stays `Pending` while every Application reports `Healthy`. `platform/05b-local-path-rwx.yaml` adds a second local-path-provisioner in `sharedFileSystemPath` mode, with StorageClass `aim-rwx`. That mode is only safe on a single node.
 - AIM Engine 0.2.7 ships its CRDs in a separate chart, which must sync first.
 - AIM Engine 0.2.7 crash-loops without the Gateway API CRDs, even with routing disabled.
 - In AIM Engine 0.2.7, an `AIMService` that uses `spec.model.name` needs the `aim.eai.amd.com/reconciler-pipeline: profile` annotation.
