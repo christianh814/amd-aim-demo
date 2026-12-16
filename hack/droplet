@@ -52,6 +52,11 @@ remote_ok() {
   # ssh uses the first value it sees for an option, so the overrides go before SSH_OPTS.
   [ "$(ssh -o ControlMaster=no -o ControlPath=none "${SSH_OPTS[@]}" "root@$1" echo droplet-ssh-ok 2>/dev/null)" = "droplet-ssh-ok" ]
 }
+# Close the shared SSH connection to a droplet, if there is one.
+close_ssh() {
+  local ip; ip=$(doctl compute droplet get "$1" -o json 2>/dev/null | jq -r '.[0].networks.v4[]? | select(.type=="public") | .ip_address' | head -1)
+  [ -n "$ip" ] && ssh "${SSH_OPTS[@]}" -O exit "root@$ip" >/dev/null 2>&1 || true
+}
 # Wait up to 10 minutes for the droplet's OS to answer. 10s between tries stays under ufw's limit.
 wait_os() { for _ in $(seq 1 60); do remote_ok "$1" && return 0; sleep 10; done; return 1; }
 
@@ -219,7 +224,7 @@ cmd_destroy() {
     while read -r kind id _; do
       log "Deleting $kind $id"
       case "$kind" in
-        droplet)       doctl compute droplet delete "$id" --force && rm -f "$REPO_ROOT/${id}-kubeconfig.yaml" ;;
+        droplet)       close_ssh "$id"; doctl compute droplet delete "$id" --force && rm -f "$REPO_ROOT/${id}-kubeconfig.yaml" ;;
         volume)        doctl compute volume delete "$id" --force ;;
         snapshot)      doctl compute snapshot delete "$id" --force ;;
         reserved-ip)   doctl compute reserved-ip delete "$id" --force ;;
