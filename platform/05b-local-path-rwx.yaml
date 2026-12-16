@@ -1,0 +1,41 @@
+# ReadWriteMany storage for AIM Engine's model cache.
+# AIM Engine always creates the model cache PVC as ReadWriteMany, and k3s's
+# built-in local-path StorageClass only supports ReadWriteOnce, so the PVC
+# stays Pending forever. This is a second local-path-provisioner with its own
+# StorageClass (aim-rwx) in sharedFileSystemPath mode, which allows RWX.
+# A host directory is only "shared" on a single node: on a multi-node
+# cluster use real RWX storage (NFS, Longhorn, CephFS) instead.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: local-path-rwx
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "6" # before AIM Engine (7)
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/rancher/local-path-provisioner
+    targetRevision: v0.0.39
+    path: deploy/chart/local-path-provisioner
+    helm:
+      valuesObject:
+        storageClass:
+          name: aim-rwx
+        helperImage:
+          tag: "1.37.0"
+        # Own ConfigMap name, so it can't collide with k3s's local-path-config
+        configmap:
+          name: local-path-rwx-config
+        nodePathMap: []
+        sharedFileSystemPath: /var/lib/aim-rwx
+  destination:
+    name: in-cluster
+    namespace: local-path-rwx
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

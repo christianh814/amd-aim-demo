@@ -13,6 +13,13 @@ spec:
     repoURL: registry-1.docker.io/amdenterpriseai
     chart: aim-engine-chart
     targetRevision: 0.2.7
+    helm:
+      valuesObject:
+        clusterRuntimeConfig:
+          spec:
+            # The model cache PVC is always ReadWriteMany (see 05b-local-path-rwx.yaml)
+            storage:
+              defaultStorageClassName: aim-rwx
   destination:
     name: in-cluster
     namespace: aim-system
