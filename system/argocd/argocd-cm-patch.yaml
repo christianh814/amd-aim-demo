@@ -17,3 +17,60 @@ data:
       end
     end
     return hs
+  # Argo CD has no built-in health checks for AIM Engine's resources, so without
+  # these they don't count toward an Application's health at all.
+  # AIMService: map AIM Engine's status (Pending, Starting, Running, Degraded,
+  # Failed) and show the Ready condition's message.
+  resource.customizations.health.aim.eai.amd.com_AIMService: |
+    hs = {status = "Progressing", message = "Waiting for AIM Engine"}
+    if obj.status == nil or obj.status.status == nil then
+      return hs
+    end
+    if obj.status.conditions ~= nil then
+      for _, c in ipairs(obj.status.conditions) do
+        if c.type == "Ready" and c.message ~= nil and c.message ~= "" then
+          hs.message = c.message
+        end
+      end
+    end
+    local s = obj.status.status
+    if s == "Running" then
+      hs.status = "Healthy"
+    elseif s == "Degraded" or s == "Failed" then
+      hs.status = "Degraded"
+    else
+      hs.status = "Progressing"
+    end
+    if hs.message == "Waiting for AIM Engine" then
+      hs.message = s
+    end
+    return hs
+  # AIMClusterModel: map AIM Engine's status (Pending, Progressing, Ready,
+  # Degraded, Failed, NotAvailable). A model can be Ready while no profile fits
+  # this cluster's GPUs (ManagedProfilesReady=False), which is how a missing GPU
+  # label shows up, so treat that as Degraded too.
+  resource.customizations.health.aim.eai.amd.com_AIMClusterModel: |
+    hs = {status = "Progressing", message = "Waiting for AIM Engine"}
+    if obj.status == nil or obj.status.status == nil then
+      return hs
+    end
+    local s = obj.status.status
+    hs.message = s
+    if s == "Ready" then
+      hs.status = "Healthy"
+    elseif s == "Degraded" or s == "Failed" or s == "NotAvailable" then
+      hs.status = "Degraded"
+    else
+      hs.status = "Progressing"
+    end
+    if obj.status.conditions ~= nil then
+      for _, c in ipairs(obj.status.conditions) do
+        if c.type == "ManagedProfilesReady" and c.status == "False" and hs.status == "Healthy" then
+          hs.status = "Degraded"
+          hs.message = c.message
+        elseif c.type == "Ready" and c.status == "False" and c.message ~= nil and c.message ~= "" then
+          hs.message = c.message
+        end
+      end
+    end
+    return hs
