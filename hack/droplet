@@ -77,14 +77,18 @@ pick_region() {
   die "$SIZE has capacity in [$size_regions], but image $IMAGE isn't offered there"
 }
 
-# Cloud firewall: SSH and the Kubernetes API, from this machine's public IP only.
+# Cloud firewall, from this machine's public IP only: SSH, the Kubernetes API, and two
+# NodePorts, 30443 for the Argo CD UI (system/argocd/argocd-svc-np.yaml) and 30800 for the
+# model (models/gpt-oss-chat-nodeport.yaml).
 ensure_firewall() {
-  local my_ip fw_id rules
+  local my_ip fw_id rules port
   my_ip=$(curl -fsS https://api.ipify.org) || die "couldn't look up your public IP"
-  rules="protocol:tcp,ports:22,address:$my_ip/32 protocol:tcp,ports:6443,address:$my_ip/32"
+  rules=""
+  for port in 22 6443 30443 30800; do rules+="protocol:tcp,ports:$port,address:$my_ip/32 "; done
+  rules="${rules% }"
   fw_id=$(doctl compute firewall list -o json | jq -r --arg n "$NAME" '.[] | select(.name==$n) | .id' | head -1)
   if [ -z "$fw_id" ]; then
-    log "Creating firewall $NAME (SSH and 6443 from $my_ip only)"
+    log "Creating firewall $NAME (ports 22, 6443, 30443, 30800 from $my_ip only)"
     doctl compute firewall create --name "$NAME" --tag-names "$NAME" \
       --inbound-rules "$rules" \
       --outbound-rules "protocol:tcp,ports:all,address:0.0.0.0/0,address:::/0 protocol:udp,ports:all,address:0.0.0.0/0,address:::/0 protocol:icmp,address:0.0.0.0/0,address:::/0" >/dev/null
@@ -172,6 +176,9 @@ REMOTE
   log "Ready: droplet $id at $ip"
   log "Kubeconfig: $kc"
   log "  export KUBECONFIG=$kc"
+  log "Once Argo CD and the model are up (reachable from your IP only):"
+  log "  Argo CD: https://$ip:30443"
+  log "  Model:   http://$ip:30800/v1/chat/completions"
 }
 
 cmd_status() {
