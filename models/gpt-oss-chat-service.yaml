@@ -13,3 +13,6 @@ metadata:
 spec:
   model:
     name: openai-gpt-oss-120b
+  profile:
+    selector:
+      metric: throughput
