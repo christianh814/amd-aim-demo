@@ -10,9 +10,9 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://kubernetes-sigs.github.io/node-feature-discovery/charts
-    chart: node-feature-discovery
-    targetRevision: 0.20.1
+    repoURL: https://github.com/christianh814/amd-aim-demo
+    targetRevision: main
+    path: system/node-feature-discovery
   destination:
     name: in-cluster
     namespace: node-feature-discovery

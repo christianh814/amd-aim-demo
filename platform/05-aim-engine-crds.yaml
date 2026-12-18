@@ -11,9 +11,9 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: registry-1.docker.io/amdenterpriseai
-    chart: aim-engine-crds-chart
-    targetRevision: 0.2.7
+    repoURL: https://github.com/christianh814/amd-aim-demo
+    targetRevision: main
+    path: system/aim-engine-crds
   destination:
     name: in-cluster
     namespace: aim-system

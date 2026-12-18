@@ -1,0 +1,2 @@
+# The chart ships no values.yaml, and kustomize needs one.
+{}
