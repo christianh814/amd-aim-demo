@@ -8,4 +8,4 @@ kind: AIMClusterModel
 metadata:
   name: openai-gpt-oss-120b
 spec:
-  image: docker.io/amdenterpriseai/aim-openai-gpt-oss-120b:0.11.1
+  image: docker.io/amdenterpriseai/aim-openai-gpt-oss-120b:2026.26.0
