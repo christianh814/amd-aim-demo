@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+helmCharts:
+  - name: local-path-provisioner
+    repo: oci://ghcr.io/rancher/local-path-provisioner/charts
+    version: 0.0.39
+    releaseName: local-path-rwx
+    namespace: local-path-rwx
+    includeCRDs: true
+    valuesFile: values.yaml
