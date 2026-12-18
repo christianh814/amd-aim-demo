@@ -110,11 +110,4 @@ kubectl label node amd-gpu-control-plane feature.node.kubernetes.io/amd-gpu=true
 
 ## Notes
 
-- The Developer Cloud exposes the GPU as a virtual function (VF), which the GPU Operator labels `amd-vgpu`. The operator's default config and AIM Engine both look for `amd-gpu`, so `system/amd-gpu-operator/vgpu-node-label.yaml` adds it.
-- The AIM image tag matters. `2026.26.0` has optimized single-GPU profiles for both the MI300X and MI325X, so AIM Engine picks one by itself. Older tags have only unoptimized, manual-only profiles for the MI325X. Check with `docker run --rm <image> list-profiles`.
-- AIM Engine always creates its model cache PVC as `ReadWriteMany`. k3s's built-in `local-path` StorageClass only supports `ReadWriteOnce`, so the PVC stays `Pending` while every Application reports `Healthy`. `platform/05b-local-path-rwx.yaml` adds a second local-path-provisioner in `sharedFileSystemPath` mode, with StorageClass `aim-rwx`. That mode is only safe on a single node.
-- AIM Engine 0.2.7 ships its CRDs in a separate chart, which must sync first.
-- AIM Engine 0.2.7 crash-loops without the Gateway API CRDs, even with routing disabled.
-- In AIM Engine 0.2.7, an `AIMService` that uses `spec.model.name` needs the `aim.eai.amd.com/reconciler-pipeline: profile` annotation.
-- AIM Engine names the KServe InferenceService `<aimservice>-<hash>`, and KServe only creates a ClusterIP Service. `models/gpt-oss-chat-nodeport.yaml` adds a fixed name and port by selecting the predictor pods on the `aim.eai.amd.com/service` label.
-- On k3s, install with `--disable traefik`. The bundled Traefik installs its own Gateway API CRDs, which conflict with `platform/04a-gateway-api-crds.yaml`.
+I ran into a few issues getting this working, and the files that work around them have comments saying why. The full write-up is in the blog post: [AMD Inference Microservices on Kubernetes with Argo CD](https://chernand.io/blog/amd-inference-microservices-on-kubernetes-with-argo-cd/).
