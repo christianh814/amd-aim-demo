@@ -1,0 +1,9 @@
+storageClass:
+  name: aim-rwx
+helperImage:
+  tag: "1.37.0"
+# Own ConfigMap name, so it can't collide with k3s's local-path-config
+configmap:
+  name: local-path-rwx-config
+nodePathMap: []
+sharedFileSystemPath: /var/lib/aim-rwx
