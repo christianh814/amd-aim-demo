@@ -1,5 +1,8 @@
 # AIM Engine operator. Its CRDs come from 05-aim-engine-crds.yaml
 # (the chart's crd.enable value does not bundle them in 0.2.7).
+# This one stays a Helm source instead of kustomize helmCharts: the chart's
+# accelerator-detector template renders the app.kubernetes.io/name label twice,
+# which Helm tolerates but kustomize rejects.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
