@@ -1,4 +1,4 @@
-# AIM Engine operator. Its CRDs come from 05-aim-engine-crds.yaml
+# AIM Engine operator. Its CRDs come from 06-aim-engine-crds.yaml
 # (the chart's crd.enable value does not bundle them in 0.2.7).
 # This one stays a Helm source instead of kustomize helmCharts: the chart's
 # accelerator-detector template renders the app.kubernetes.io/name label twice,
@@ -20,7 +20,7 @@ spec:
       valuesObject:
         clusterRuntimeConfig:
           spec:
-            # The model cache PVC is always ReadWriteMany (see 05b-local-path-rwx.yaml)
+            # The model cache PVC is always ReadWriteMany (see 06-local-path-rwx.yaml)
             storage:
               defaultStorageClassName: aim-rwx
   destination:

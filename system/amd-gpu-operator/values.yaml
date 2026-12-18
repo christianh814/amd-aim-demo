@@ -1,7 +1,7 @@
 # Assumes the amdgpu driver is already on the node, as it is in the AMD
 # Developer Cloud AI/ML-ready image.
 node-feature-discovery:
-  enabled: false # platform/04-nfd.yaml installs it
+  enabled: false # platform/05-nfd.yaml installs it
 kmm:
   enabled: false # only needed to install GPU drivers
   watch: false

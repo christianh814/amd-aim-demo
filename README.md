@@ -2,7 +2,7 @@
 
 Serve gpt-oss-120b on an AMD Instinct MI300X or MI325X with Kubernetes, Argo CD, and AMD Inference Microservices (AIMs).
 
-> **Status:** tested end to end on one MI325X (AMD Developer Cloud, k3s v1.36.7+k3s1) on 2026-12-16. Not yet run on an MI300X.
+> **Status:** tested end to end on one MI325X and one MI300X (AMD Developer Cloud, k3s v1.36.7+k3s1) in December 2026.
 
 | Component | Version |
 |---|---|
@@ -21,7 +21,7 @@ Serve gpt-oss-120b on an AMD Instinct MI300X or MI325X with Kubernetes, Argo CD,
 - A Kubernetes cluster, v1.32 to v1.36, with one AMD Instinct MI300X or MI325X node
 - An amdgpu driver on that node that supports ROCm 10.0, which the model image uses (the [AMD Developer Cloud](https://www.amd.com/en/developer/resources/cloud-access/amd-developer-cloud.html) "ROCm 10.0" image, `amddeveloperclou-rocm100`, includes it)
 - `kubectl` with cluster-admin access, and `git`
-- `ReadWriteMany` storage for AIM Engine's model cache. On a single node, `platform/05b-local-path-rwx.yaml` provides it. On more than one node, use real RWX storage (Longhorn, CephFS, NFS), and set its StorageClass in `platform/06-aim-engine.yaml`.
+- `ReadWriteMany` storage for AIM Engine's model cache. On a single node, `platform/06-local-path-rwx.yaml` provides it. On more than one node, use real RWX storage (Longhorn, CephFS, NFS), and set its StorageClass in `platform/07-aim-engine.yaml`.
 
 ## Deploy
 
@@ -59,7 +59,7 @@ The first start is slow. The GPU detector image is about 11 GB and the model ima
 
 ## Send a request
 
-The model listens on NodePort `30800` (`models/gpt-oss-chat-nodeport.yaml`). The node has a public IP, so don't open that port to the internet. Tunnel to it over SSH from your laptop instead:
+The model listens on NodePort `30800` (`models/gpt-oss-chat-nodeport.yaml`). The node has a public IP, so don't open that port to the internet. If you used `hack/droplet`, its firewall allows only your IP, so you can call `http://<node-ip>:30800` directly. Otherwise, tunnel to it over SSH from your laptop:
 
 ```bash
 ssh -N -L 8000:localhost:30800 root@<node-ip>
@@ -81,8 +81,9 @@ gpt-oss is a reasoning model, so the reply has a `reasoning` field next to `cont
 |---|---|
 | `bootstrap/` | Argo CD and the `platform` app-of-apps |
 | `platform/` | Argo CD Applications, ordered by sync wave |
-| `system/` | Components that need more than Helm values |
+| `system/` | Kustomizations the Applications point to (Helm charts, their values, patches, and extra manifests) |
 | `models/` | The AIM model, the AIM service, and a NodePort to reach it |
+| `hack/droplet` | Creates an AMD Developer Cloud GPU droplet with k3s. **`destroy` deletes every billable resource in the account**, not only the droplet |
 
 ## If you're running locally on kind
 
