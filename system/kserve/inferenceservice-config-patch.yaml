@@ -2,7 +2,6 @@
 # rolling update (25% surge). With one GPU the new pod waits for a GPU the old
 # pod never releases. Stop the old pod first instead: the model is down while
 # the new one starts. The chart has no value for this, hence the patch.
-# KServe sends these as strings, and Kubernetes only accepts percentages there.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -14,8 +13,8 @@ data:
       "defaultDeploymentMode": "Standard",
       "deploymentRolloutStrategy": {
         "defaultRollout": {
-          "maxSurge": "0%",
-          "maxUnavailable": "100%"
+          "maxSurge": "0",
+          "maxUnavailable": "1"
         }
       }
     }
