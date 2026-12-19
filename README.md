@@ -2,7 +2,7 @@
 
 Serve gpt-oss-120b on an AMD Instinct MI300X or MI325X with Kubernetes, Argo CD, and AMD Inference Microservices (AIMs). It runs on a single node (a GPU droplet with k3s) or on DigitalOcean Kubernetes (DOKS).
 
-> **Status:** tested end to end on one MI325X and one MI300X (AMD Developer Cloud, k3s v1.36.7+k3s1) in December 2026.
+> **Status:** tested end to end in December 2026 on an AMD Developer Cloud droplet (k3s v1.36.7+k3s1, one MI325X) and on DOKS (v1.36.6, one MI325X). Also tested on one MI300X with AIM Engine 0.2.7.
 
 | Component | Version |
 |---|---|
