@@ -1,0 +1,16 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: amd-gpu-operator, namespace: argocd}
+$patch: delete
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: local-path-rwx, namespace: argocd}
+$patch: delete
+---
+# DOKS installs and manages its own Gateway API CRDs (for Cilium) and puts them
+# back when Argo CD upgrades them.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: gateway-api-crds, namespace: argocd}
+$patch: delete

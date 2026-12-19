@@ -4,7 +4,7 @@ kind: Kustomization
 helmCharts:
   - name: aim-engine-crds-chart
     repo: oci://registry-1.docker.io/amdenterpriseai
-    version: 0.2.7
+    version: 0.2.8
     releaseName: aim-engine-crds
     namespace: aim-system
     includeCRDs: true

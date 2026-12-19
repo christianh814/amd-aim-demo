@@ -1,0 +1,13 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: aim-engine, namespace: argocd}
+spec:
+  source:
+    helm:
+      valuesObject:
+        clusterRuntimeConfig:
+          spec:
+            storage:
+              defaultStorageClassName: do-nfs-high-performance
+            tolerations:
+              - {key: amd.com/gpu, operator: Exists, effect: NoSchedule}
