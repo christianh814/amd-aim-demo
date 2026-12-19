@@ -38,7 +38,7 @@ On DOKS, use its overlay instead:
 until kubectl apply --server-side -k bootstrap/overlays/doks/; do sleep 5; done
 ```
 
-The DOKS overlay tolerates the GPU node's taint, stores the model on NFS, uses DOKS's own device plugin instead of the GPU Operator, and keeps the Services off the internet. `hack/droplet up --type doks` creates a cluster that works with it.
+The DOKS overlay tolerates the GPU node's taint, stores the model on NFS, uses DOKS's own device plugin and Gateway API CRDs, and keeps the Services off the internet. `hack/droplet up --type doks` creates a cluster that works with it.
 
 Wait for every Application to be `Synced` and `Healthy`:
 
