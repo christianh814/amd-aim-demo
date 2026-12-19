@@ -1,0 +1,13 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: amd-gpu-label
+  namespace: argocd
+  annotations: {argocd.argoproj.io/sync-wave: "6"}
+spec:
+  project: default
+  source: {repoURL: https://github.com/christianh814/amd-aim-demo, targetRevision: main, path: system/amd-gpu-label}
+  destination: {name: in-cluster, namespace: node-feature-discovery}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true]

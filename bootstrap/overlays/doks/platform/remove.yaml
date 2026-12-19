@@ -1,0 +1,9 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: amd-gpu-operator, namespace: argocd}
+$patch: delete
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: local-path-rwx, namespace: argocd}
+$patch: delete

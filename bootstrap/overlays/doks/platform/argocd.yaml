@@ -1,0 +1,12 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: argocd, namespace: argocd}
+spec:
+  source:
+    kustomize:
+      patches:
+        - target: {kind: Service, name: argocd-server-np}
+          patch: |-
+            - {op: replace, path: /spec/type, value: ClusterIP}
+            - {op: remove, path: /spec/ports/0/nodePort}
+            - {op: remove, path: /spec/ports/1/nodePort}

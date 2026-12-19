@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - gpt-oss-120b-clustermodel.yaml
+  - gpt-oss-chat-nodeport.yaml
+  - gpt-oss-chat-service.yaml

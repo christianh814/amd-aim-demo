@@ -1,6 +1,6 @@
 # amd-aim-demo
 
-Serve gpt-oss-120b on an AMD Instinct MI300X or MI325X with Kubernetes, Argo CD, and AMD Inference Microservices (AIMs).
+Serve gpt-oss-120b on an AMD Instinct MI300X or MI325X with Kubernetes, Argo CD, and AMD Inference Microservices (AIMs). It runs on a single node (a GPU droplet with k3s) or on DigitalOcean Kubernetes (DOKS).
 
 > **Status:** tested end to end on one MI325X and one MI300X (AMD Developer Cloud, k3s v1.36.7+k3s1) in December 2026.
 
@@ -12,7 +12,7 @@ Serve gpt-oss-120b on an AMD Instinct MI300X or MI325X with Kubernetes, Argo CD,
 | Gateway API CRDs | v1.7.0 |
 | Node Feature Discovery | 0.20.1 |
 | AMD GPU Operator | v1.5.1 |
-| AIM Engine | 0.2.7 |
+| AIM Engine | 0.2.8 |
 | gpt-oss-120b AIM | 2026.26.0 |
 | local-path-provisioner (RWX storage) | v0.0.39 |
 
@@ -21,7 +21,7 @@ Serve gpt-oss-120b on an AMD Instinct MI300X or MI325X with Kubernetes, Argo CD,
 - A Kubernetes cluster, v1.32 to v1.36, with one AMD Instinct MI300X or MI325X node
 - An amdgpu driver on that node that supports ROCm 10.0, which the model image uses (the [AMD Developer Cloud](https://www.amd.com/en/developer/resources/cloud-access/amd-developer-cloud.html) "ROCm 10.0" image, `amddeveloperclou-rocm100`, includes it)
 - `kubectl` with cluster-admin access, and `git`
-- `ReadWriteMany` storage for AIM Engine's model cache. On a single node, `platform/06-local-path-rwx.yaml` provides it. On more than one node, use real RWX storage (Longhorn, CephFS, NFS), and set its StorageClass in `platform/07-aim-engine.yaml`.
+- `ReadWriteMany` storage for AIM Engine's model cache. On a single node, `platform/06-local-path-rwx.yaml` provides it. On DOKS, the overlay uses DigitalOcean's NFS instead. On any other cluster with more than one node, use real RWX storage (Longhorn, CephFS, NFS), and set its StorageClass in `platform/07-aim-engine.yaml`.
 
 ## Deploy
 
@@ -31,6 +31,14 @@ Clone and bootstrap. The first attempt fails while the Argo CD CRDs register, so
 git clone https://github.com/christianh814/amd-aim-demo && cd amd-aim-demo
 until kubectl apply --server-side -k bootstrap/; do sleep 5; done
 ```
+
+On DOKS, use its overlay instead:
+
+```bash
+until kubectl apply --server-side -k bootstrap/overlays/doks/; do sleep 5; done
+```
+
+The DOKS overlay tolerates the GPU node's taint, stores the model on NFS, uses DOKS's own device plugin instead of the GPU Operator, and keeps the Services off the internet. `hack/droplet up --type doks` creates a cluster that works with it.
 
 Wait for every Application to be `Synced` and `Healthy`:
 
@@ -59,7 +67,7 @@ The first start is slow. The GPU detector image is about 11 GB and the model ima
 
 ## Send a request
 
-The model listens on NodePort `30800` (`models/gpt-oss-chat-nodeport.yaml`). The node has a public IP, so don't open that port to the internet. If you used `hack/droplet`, its firewall allows only your IP, so you can call `http://<node-ip>:30800` directly. Otherwise, tunnel to it over SSH from your laptop:
+The model listens on NodePort `30800` (`models/gpt-oss-chat-nodeport.yaml`). The node has a public IP, so don't open that port to the internet. If you used `hack/droplet`, its firewall allows only your IP, so you can call `http://<node-ip>:30800` directly. On DOKS, the Service is `ClusterIP`, because DOKS opens NodePorts to the whole internet. Forward it with `kubectl -n ai-demo port-forward svc/gpt-oss-chat 8000:8000`. Otherwise, tunnel to it over SSH from your laptop:
 
 ```bash
 ssh -N -L 8000:localhost:30800 root@<node-ip>
@@ -79,11 +87,11 @@ gpt-oss is a reasoning model, so the reply has a `reasoning` field next to `cont
 
 | Path | Contents |
 |---|---|
-| `bootstrap/` | Argo CD and the `platform` app-of-apps |
+| `bootstrap/` | Argo CD and the `platform` app-of-apps. `overlays/droplet` is the default, and `overlays/doks` has what's different on DOKS |
 | `platform/` | Argo CD Applications, ordered by sync wave |
 | `system/` | Kustomizations the Applications point to (Helm charts, their values, patches, and extra manifests) |
 | `models/` | The AIM model, the AIM service, and a NodePort to reach it |
-| `hack/droplet` | Creates an AMD Developer Cloud GPU droplet with k3s. **`destroy` deletes every billable resource in the account**, not only the droplet |
+| `hack/droplet` | Creates a GPU droplet with k3s, or a DOKS cluster with `--type doks`. **`destroy` deletes every billable resource in the account** except that DOKS cluster. `--type doks` deletes the cluster and its NFS shares, and `--type all` deletes everything |
 
 ## If you're running locally on kind
 

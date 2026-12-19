@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-argocd.yaml
+  - 01-cert-manager.yaml
+  - 02-kserve-crd.yaml
+  - 03-kserve.yaml
+  - 04-gateway-api-crds.yaml
+  - 05-nfd.yaml
+  - 06-aim-engine-crds.yaml
+  - 06-gpu-operator.yaml
+  - 06-local-path-rwx.yaml
+  - 07-aim-engine.yaml
+  - 08-models.yaml

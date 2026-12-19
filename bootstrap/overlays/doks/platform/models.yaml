@@ -1,0 +1,11 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: models, namespace: argocd}
+spec:
+  source:
+    kustomize:
+      patches:
+        - target: {kind: Service, name: gpt-oss-chat}
+          patch: |-
+            - {op: replace, path: /spec/type, value: ClusterIP}
+            - {op: remove, path: /spec/ports/0/nodePort}
